@@ -1,5 +1,5 @@
-const C='biometriq-v530-kps-calendar1',P='biometriq-photos-v1';
-const SHELL=['./','./index.html','./app53.js?v=530-kps-calendar1','./kps1.js?v=530-kps-calendar1','./manifest.json','./icon-192.png','./icon-512.png'];
+const C='biometriq-v530-kps-rotation2',P='biometriq-photos-v1';
+const SHELL=['./','./index.html','./app53.js?v=530-kps-rotation2','./kps1.js?v=530-kps-rotation2','./manifest.json','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{let u=new URL(e.request.url);if(e.request.method!=='GET')return;
