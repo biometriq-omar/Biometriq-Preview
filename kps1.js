@@ -156,7 +156,7 @@ function kpDashboard(){
  h+=section('Calendario de evaluaciones',kpCalendar());return h;}
 function kpRadar(){let tests=KP_TESTS.filter(t=>t.group==='strength'),center=150,rad=92,xy=(i,v)=>[center+rad*v*Math.sin(i*2*Math.PI/tests.length),center-rad*v*Math.cos(i*2*Math.PI/tests.length)];let coords=tests.map((t,i)=>{let s=kpLatest(t),v=s?kpPair(s,t).sym?.bilateral:null;return v==null?null:xy(i,v/100)});let svg='<svg viewBox="0 0 300 300" width="100%" role="img" aria-label="Simetría bilateral de nueve pruebas">';for(let v of [.25,.5,.75,1])svg+='<polygon fill="none" stroke="currentColor" opacity=".25" points="'+tests.map((t,i)=>xy(i,v).join(',')).join(' ')+'"/>';tests.forEach((t,i)=>{let p=xy(i,1),q=xy(i,1.29);svg+='<line x1="150" y1="150" x2="'+p[0]+'" y2="'+p[1]+'" stroke="currentColor" opacity=".25"/><text x="'+q[0]+'" y="'+q[1]+'" fill="currentColor" font-size="9" text-anchor="middle">'+esc(['Quad','Isquio','Sóleo','Gl. med.','Gl. may.','Gastro','Aduct.','Rot. ext.','Tibial'][i])+'</text>';if(coords[i])svg+='<circle cx="'+coords[i][0]+'" cy="'+coords[i][1]+'" r="4" fill="#459cff"/>';});if(coords.every(Boolean))svg+='<polygon points="'+coords.map(x=>x.join(',')).join(' ')+'" fill="#459cff33" stroke="#459cff"/>';return svg+'</svg>';}
 function kpCalendar(){let days=[1,3,5],date=session().date;return days.map((d,i)=>'<details '+(new Date(date+'T12:00:00').getDay()===d?'open':'')+'><summary>'+['Lunes · anterior y control','Miércoles · posterior','Viernes · tobillo / rendimiento'][i]+'</summary>'+KP_TESTS.filter(t=>t.day===d).map(t=>'<p>'+esc(t.name)+' <small>· '+t.interval+' días · '+esc(kpDueLabel(t))+'</small></p>').join('')+'</details>').join('')+'<p><small>Rotar fatiga y pruebas exigentes, fresco antes de fuerza. No superar 90 min, respetar domingo. La próxima fecha se calcula solo a partir de una prueba válida completada, no por rellenar un campo.</small></p><p>Revisión de capacidades cada 28 días. ROM y dolor diarios; rigidez, inflamación y tolerancia en el seguimiento específico.</p>';}
-function kpEvalPage(){let s=session(),weekday=new Date(s.date+'T12:00:00').getDay(),groups=[['today','Hoy'],['all','Todas'],...Object.entries(KP_GROUPS)],list=KP_TESTS.filter(t=>kpGroup==='all'||kpGroup==='today'&&(t.day===weekday&&(!kpDue(t)||kpDue(t)<=s.date)||!!s.kps1?.tests?.[t.id])||t.group===kpGroup);
+function kpEvalPage(){let s=session(),weekday=new Date(s.date+'T12:00:00').getDay(),groups=[['today','Hoy'],['all','Todas'],...Object.entries(KP_GROUPS)],list=KP_TESTS.filter(t=>kpGroup==='all'||kpGroup==='today'&&kpDayInfo(s.date).tests.some(x=>x.id===t.id)||t.group===kpGroup);
  return section('Evaluaciones · '+esc(s.date),'<p>Usa una serie equivalente de tu rutina o pospón. Pruebas de fatiga repartidas, impacto solo fresco y tolerado. No hay obligación de completar todas.</p><p>'+kpTag(kpStatus(s))+'</p><div class="kpsNav">'+groups.map(([id,n])=>'<button class="'+(kpGroup===id?'chosen53':'')+'" onclick="kpGroup='+esc(JSON.stringify(id))+';kpOpen=0;render()">'+esc(n)+'</button>').join('')+'</div><small>Calidad interna: 5 excelente · 4 mínima compensación · 3 moderada · 2 deficiente · 1 incapaz · 0 prueba no completada. No validada clínicamente.</small>')+
  (list.length?'<div class="exlist51">'+list.map(t=>'<button class="'+(kpComplete(s,t)?'done51 ':'')+(kpOpen===t.id?'sel51':'')+'" aria-expanded="'+(kpOpen===t.id)+'" onclick="kpOpen=kpOpen==='+t.id+'?0:'+t.id+';render()">'+esc(t.name)+(kpComplete(s,t)?' ✓':kpRec(s,t).postponed?' · pospuesta':'')+'</button>'+(kpOpen===t.id?section(esc(t.name),kpTestForm(t)):'')).join('')+'</div>':'<section><p>No hay pruebas propuestas para hoy. Puedes consultar Todas o registrar tolerancia.</p></section>');
 }
@@ -190,6 +190,34 @@ function kpFicha(t,withPhoto=true){let refs=t.photo&&withPhoto&&!KP_REAL_REFS[t.
  '<p><a target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?tbm=isch&q='+encodeURIComponent(t.en+' exercise demonstration')+'">Referencias visuales ↗</a></p><button class="stage" onclick="kpSelected='+t.id+';kpGo(\'Historial\')">Historial individual y videos</button>';}
 function kpLibrary(){return section('Biblioteca de pruebas','<small>21 protocolos. Las variantes que ya existen se vinculan a su ficha y no se añaden como ejercicios de entrenamiento duplicados.</small>'+KP_TESTS.map(t=>'<details><summary>'+esc(t.name)+(t.aliases.length?' · vinculable':'')+'</summary>'+kpFicha(t)+'</details>').join(''));}
 function kpPage(){let h='<button onclick="go5(\'Inicio\')">← Inicio</button><h2>Knee Protection System 1.0</h2><small>'+esc(session().date)+' · BIOMETRIQ 5.3.0</small>'+kpNav();return h+({Dashboard:kpDashboard,Evaluaciones:kpEvalPage,Tolerancia:kpResponse,Historial:kpHistory,Biblioteca:kpLibrary}[kpView]||kpDashboard)();}
+
+/* Calendar indicator: derives proposals from the actual KPS due dates, no new records on read. */
+function kpDayInfo(date){
+ const stored=db.sessions[date]||{date,logs:[]},weekday=new Date(date+'T12:00:00').getDay();
+ const tests=KP_TESTS.filter(t=>!!stored.kps1?.tests?.[t.id]||(date>=RELEASE53&&t.day===weekday&&(!kpDue(t,date)||kpDue(t,date)<=date)));
+ const completed=tests.filter(t=>kpComplete(stored,t)).length;
+ return {tests,completed,pending:tests.length-completed};
+}
+function kpOpenDay(date){$('date').value=date;kpGroup='today';kpOpen=0;kpView='Evaluaciones';go5('Knee Protection');}
+function kpCalendarSummary(date){
+ const k=kpDayInfo(date);
+ if(!k.tests.length)return '';
+ const label=k.pending?k.pending+' '+(k.pending===1?'evaluación pendiente':'evaluaciones pendientes'):(k.completed===1?'1 evaluación completada':k.completed+' evaluaciones completadas');
+ const additional=k.pending&&k.completed?' · '+k.completed+' completadas':'';
+ return '<button type="button" class="kp-calendar-link '+(k.pending?'kp-calendar-pending':'kp-calendar-complete')+'" onclick="kpOpenDay('+esc(JSON.stringify(date))+')"><span class="kp-calendar-dot '+(k.pending?'kp-dot-pending':'kp-dot-complete')+'"></span><strong>'+esc(label+additional)+'</strong><span class="kp-calendar-arrow" aria-hidden="true">›</span></button>';
+}
+week51=function(){
+ const el=$('week51'),today=localDate(),selected=$('date').value||today,d=new Date(selected+'T12:00:00');
+ d.setDate(d.getDate()-(d.getDay()+6)%7);
+ const dates=Array.from({length:7},(_,i)=>{let a=new Date(d);a.setDate(a.getDate()+i);return new Date(a-a.getTimezoneOffset()*60000).toISOString().slice(0,10)});
+ const fmt=new Intl.DateTimeFormat('es-MX',{month:'long',year:'numeric'});
+ const infos=dates.map(date=>kpDayInfo(date));
+ el.innerHTML='<div class="weekhead51"><strong>'+esc(fmt.format(d))+'</strong><small>'+(plan().week?'Semana '+plan().week:'')+'</small></div><div class="weekdays51">'+dates.map((date,i)=>{
+  const k=infos[i],state=k.pending?'kp-dot-pending':k.completed?'kp-dot-complete':'',label=date+(k.pending?', '+k.pending+' evaluaciones pendientes':k.completed?', '+k.completed+' evaluaciones completadas':'');
+  return '<button class="'+(date===today?'today51 ':'')+(date===selected?'chosen51':'')+'" aria-label="'+esc(label)+'" title="'+esc(label)+'" onclick="$(\'date\').value='+esc(JSON.stringify(date))+';go5(\'Inicio\')"><small>'+['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'][i]+'</small><span class="day51">'+Number(date.slice(-2))+'</span><span class="kp-calendar-markers"><span class="dot51" style="background:'+(db.sessions[date]?.status?.startsWith('complete')?'#36b985':date===today?'#459cff':'transparent')+'"></span><span class="kp-calendar-dot '+state+'" aria-hidden="true"></span></span></button>';
+ }).join('')+'</div>'+(infos.some(k=>k.tests.length)?'<div class="kp-calendar-legend"><span><i class="kp-calendar-dot kp-dot-pending"></i> Evaluaciones pendientes</span><span><i class="kp-calendar-dot kp-dot-complete"></i> Completadas</span></div>':'')+kpCalendarSummary(selected);
+};
+
 const kpBaseRender=render5;
 const kpBaseGuide=guide;
 guide=function(name,notes=''){let matches=KP_TESTS.filter(t=>t.aliases.includes(canon5(name)));return kpBaseGuide(name,notes)+(matches.length?'<details class="guide"><summary>Pruebas Knee Protection vinculadas</summary>'+matches.map(t=>'<p>'+esc(t.name)+' · '+esc(t.rx)+'</p><button class="stage" onclick="kpGo(\'Evaluaciones\','+t.id+')">Ver protocolo</button>').join('')+'</details>':'');};
