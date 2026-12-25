@@ -1,4 +1,4 @@
-/* BIOMETRIQ 5.3.0 — additive, versioned records. Legacy storage is retained. */
+/* BIOMETRIQ 5.3.1 — additive, versioned records. Legacy storage is retained. */
 'use strict';
 const RELEASE53='2026-12-24';
 const STAGES53=['Pre-Training','ROM','Workout','Knee Capacity','Athletic Performance','Cancha'];
